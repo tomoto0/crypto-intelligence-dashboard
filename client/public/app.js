@@ -252,7 +252,7 @@ function createChart(coinId, analysis) {
             font: { color: '#fff', size: 18 }
         },
         xaxis: {
-            title: '日付',
+            title: '',
             color: '#9ca3af',
             gridcolor: '#374151',
             rangeslider: { visible: false } // ローソク足で不要なレンジスライダーを非表示
