@@ -111,6 +111,94 @@ function calculateVolatility(prices, window = 30) {
     return stdDev * Math.sqrt(365) * 100; // 年率換算（%）
 }
 
+// --- AI分析コメント生成関数 ---
+function generateAnalysisComment(coinSymbol, analysis, currentPrice) {
+    const rsi = analysis.rsi;
+    const volatility = analysis.volatility;
+    const ma7 = analysis.ma7[analysis.ma7.length - 1];
+    const ma25 = analysis.ma25[analysis.ma25.length - 1];
+    const prices = analysis.ohlcData.closes;
+    const recentPrice = prices[prices.length - 1];
+    const prevPrice = prices[prices.length - 5] || prices[0]; // 5日前の価格
+    const priceChange = ((recentPrice - prevPrice) / prevPrice) * 100;
+    
+    let recommendation = '';
+    let reasoning = [];
+    let signals = { bullish: 0, bearish: 0 };
+    
+    // RSI分析
+    if (rsi < 30) {
+        reasoning.push(`RSI (${rsi.toFixed(2)}) が30以下で売られすぎ状態 → 買いシグナル`);
+        signals.bullish += 2;
+    } else if (rsi > 70) {
+        reasoning.push(`RSI (${rsi.toFixed(2)}) が70以上で買われすぎ状態 → 売りシグナル`);
+        signals.bearish += 2;
+    } else if (rsi > 50) {
+        reasoning.push(`RSI (${rsi.toFixed(2)}) が50以上で上昇トレンド傾向`);
+        signals.bullish += 1;
+    } else {
+        reasoning.push(`RSI (${rsi.toFixed(2)}) が50以下で下降トレンド傾向`);
+        signals.bearish += 1;
+    }
+    
+    // 移動平均線分析
+    if (ma7 && ma25) {
+        if (ma7 > ma25) {
+            reasoning.push(`MA7 > MA25でゴールデンクロス状態 → 上昇トレンド`);
+            signals.bullish += 1.5;
+        } else {
+            reasoning.push(`MA7 < MA25でデッドクロス状態 → 下降トレンド`);
+            signals.bearish += 1.5;
+        }
+        
+        // 価格と移動平均線の関係
+        if (recentPrice > ma7) {
+            reasoning.push(`現在価格がMA7を上回る → 短期上昇圧力`);
+            signals.bullish += 0.5;
+        } else {
+            reasoning.push(`現在価格がMA7を下回る → 短期下降圧力`);
+            signals.bearish += 0.5;
+        }
+    }
+    
+    // ボラティリティ分析
+    if (volatility > 100) {
+        reasoning.push(`ボラティリティ (${volatility.toFixed(2)}%) が高く、価格変動が大きい状態 → リスク注意`);
+    } else if (volatility < 30) {
+        reasoning.push(`ボラティリティ (${volatility.toFixed(2)}%) が低く、価格が安定している`);
+    }
+    
+    // 直近の価格動向
+    if (priceChange > 5) {
+        reasoning.push(`5日間で +${priceChange.toFixed(2)}% の上昇 → 強気の動き`);
+        signals.bullish += 0.5;
+    } else if (priceChange < -5) {
+        reasoning.push(`5日間で ${priceChange.toFixed(2)}% の下落 → 弱気の動き`);
+        signals.bearish += 0.5;
+    }
+    
+    // 総合判定
+    const netSignal = signals.bullish - signals.bearish;
+    
+    if (netSignal > 2) {
+        recommendation = '🟢 買い推奨';
+    } else if (netSignal > 0.5) {
+        recommendation = '🟡 買い気味';
+    } else if (netSignal < -2) {
+        recommendation = '🔴 売り推奨';
+    } else if (netSignal < -0.5) {
+        recommendation = '🟡 売り気味';
+    } else {
+        recommendation = '⚪ 様子見';
+    }
+    
+    return {
+        recommendation,
+        reasoning,
+        netSignal
+    };
+}
+
 // --- データ取得関数 ---
 async function fetchCoinData(coinId) {
     try {
@@ -284,6 +372,40 @@ function createChart(coinId, analysis) {
     Plotly.newPlot(chartId, traces, layout, config);
 }
 
+function displayAnalysisComment(coinId, analysis) {
+    const coin = COINS[coinId];
+    const analysisResult = generateAnalysisComment(coin.symbol, analysis, analysis.ohlcData.closes[analysis.ohlcData.closes.length - 1]);
+    
+    const containerId = `${coin.symbol.toLowerCase()}-analysis`;
+    const container = document.getElementById(containerId);
+    
+    if (!container) {
+        // コンテナが存在しない場合は作成
+        const chartContainer = document.getElementById(`${coin.symbol.toLowerCase()}-chart`);
+        const analysisDiv = document.createElement('div');
+        analysisDiv.id = containerId;
+        analysisDiv.className = 'mt-4 p-4 bg-gray-900 bg-opacity-50 rounded-lg border border-gray-700';
+        chartContainer.parentNode.insertBefore(analysisDiv, chartContainer.nextSibling);
+    }
+    
+    const reasoningHTML = analysisResult.reasoning.map(reason => 
+        `<li class="text-sm text-gray-300 mb-2">• ${reason}</li>`
+    ).join('');
+    
+    container.innerHTML = `
+        <div class="mb-3">
+            <p class="text-lg font-bold mb-2">${analysisResult.recommendation}</p>
+            <p class="text-sm text-gray-400 mb-3">日足レベルでの分析に基づくトレードアドバイス</p>
+        </div>
+        <div class="mb-3">
+            <p class="text-sm font-semibold text-gray-300 mb-2">分析根拠:</p>
+            <ul class="ml-2">
+                ${reasoningHTML}
+            </ul>
+        </div>
+    `;
+}
+
 // --- メイン処理 ---
 async function init() {
     try {
@@ -332,6 +454,10 @@ async function init() {
         createChart('bitcoin', btcAnalysis);
         createChart('ethereum', ethAnalysis);
         
+        // 分析コメント表示
+        displayAnalysisComment('bitcoin', btcAnalysis);
+        displayAnalysisComment('ethereum', ethAnalysis);
+        
         // 最終更新時刻を表示
         document.getElementById('last-updated').textContent = `最終更新: ${new Date().toLocaleString('ja-JP')}`;
         
@@ -350,3 +476,4 @@ async function init() {
 
 // ページ読み込み時に実行
 document.addEventListener('DOMContentLoaded', init);
+
