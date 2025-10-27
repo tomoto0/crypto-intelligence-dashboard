@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { APP_LOGO, APP_TITLE } from "@/const";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { CandlestickChart } from "@/components/CandlestickChart";
+import { ImprovedCandlestickChart } from "@/components/ImprovedCandlestickChart";
 import { TechnicalAnalysisPanel } from "@/components/TechnicalAnalysisPanel";
 import { AIAnalysisPanel } from "@/components/AIAnalysisPanel";
 import { fetchCryptoData, fetchOHLCData, CryptoData, CandleData } from "@/services/coingeckoService";
@@ -163,7 +163,7 @@ export default function Home() {
                           <CardDescription>Bitcoin price movement with moving averages</CardDescription>
                         </CardHeader>
                         <CardContent>
-                          <CandlestickChart
+                          <ImprovedCandlestickChart
                             data={btcCandles}
                             height={400}
                             showMA7={true}
@@ -242,7 +242,7 @@ export default function Home() {
                           <CardDescription>Ethereum price movement with moving averages</CardDescription>
                         </CardHeader>
                         <CardContent>
-                          <CandlestickChart
+                          <ImprovedCandlestickChart
                             data={ethCandles}
                             height={400}
                             showMA7={true}
