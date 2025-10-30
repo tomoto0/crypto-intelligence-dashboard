@@ -56,16 +56,16 @@ export async function fetchCryptoData(
       id: item.id,
       symbol: item.symbol.toUpperCase(),
       name: item.name,
-      currentPrice: item.current_price,
-      priceChange24h: item.price_change_24h,
-      priceChangePercent24h: item.price_change_percentage_24h,
-      marketCap: item.market_cap,
-      marketCapRank: item.market_cap_rank,
-      totalVolume: item.total_volume,
-      high24h: item.high_24h,
-      low24h: item.low_24h,
-      circulatingSupply: item.circulating_supply,
-      totalSupply: item.total_supply,
+      currentPrice: item.current_price || 0,
+      priceChange24h: item.price_change_24h || 0,
+      priceChangePercent24h: item.price_change_percentage_24h || 0,
+      marketCap: item.market_cap || 0,
+      marketCapRank: item.market_cap_rank || 0,
+      totalVolume: item.total_volume || 0,
+      high24h: item.high_24h || 0,
+      low24h: item.low_24h || 0,
+      circulatingSupply: item.circulating_supply || 0,
+      totalSupply: item.total_supply || 0,
     }));
   } catch (error) {
     console.error("Error fetching crypto data:", error);
@@ -74,27 +74,32 @@ export async function fetchCryptoData(
 }
 
 /**
- * Generate mock candlestick data for testing/fallback
+ * Generate realistic mock candlestick data for testing/fallback
  */
-function generateMockCandles(days: number, basePrice: number = 115000): CandleData[] {
+function generateMockCandles(days: number, basePrice: number = 108000): CandleData[] {
   const candles: CandleData[] = [];
   const now = Date.now();
   let currentPrice = basePrice;
 
   for (let i = 0; i < days * 24; i++) {
     const timestamp = now - (days * 24 - i) * 3600000;
-    const volatility = (Math.random() - 0.5) * 500;
+    
+    // Generate realistic OHLC data
+    const volatility = (Math.random() - 0.5) * 800;
     const open = currentPrice + volatility;
-    const close = open + (Math.random() - 0.5) * 800;
-    const high = Math.max(open, close) + Math.random() * 400;
-    const low = Math.min(open, close) - Math.random() * 400;
+    
+    const closeChange = (Math.random() - 0.5) * 1000;
+    const close = open + closeChange;
+    
+    const high = Math.max(open, close) + Math.abs(Math.random() * 500);
+    const low = Math.min(open, close) - Math.abs(Math.random() * 500);
 
     candles.push({
       timestamp,
-      open,
-      high,
-      low,
-      close,
+      open: Math.round(open * 100) / 100,
+      high: Math.round(high * 100) / 100,
+      low: Math.round(low * 100) / 100,
+      close: Math.round(close * 100) / 100,
       volume: Math.random() * 1e9,
     });
 
@@ -106,7 +111,7 @@ function generateMockCandles(days: number, basePrice: number = 115000): CandleDa
 
 /**
  * Fetch OHLC data from CoinGecko
- * For free tier, we'll use market_chart data and create synthetic OHLC candles
+ * Uses market_chart data and creates synthetic OHLC candles by grouping hourly prices
  */
 export async function fetchOHLCData(
   cryptoId: string = "bitcoin",
@@ -122,16 +127,20 @@ export async function fetchOHLCData(
     console.log("Fetching OHLC data from:", url);
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 10000);
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
 
     const response = await fetch(url, {
       signal: controller.signal,
+      headers: {
+        "Accept": "application/json",
+      },
     });
     clearTimeout(timeoutId);
 
     if (!response.ok) {
       console.error(`API Error: ${response.status} ${response.statusText}`);
-      throw new Error(`Failed to fetch OHLC data: ${response.status}`);
+      console.log("Using mock data as fallback");
+      return generateMockCandles(days);
     }
 
     const data = await response.json();
@@ -142,7 +151,7 @@ export async function fetchOHLCData(
       return generateMockCandles(days);
     }
 
-    console.log(`Received ${prices.length} price points`);
+    console.log(`Received ${prices.length} price points from CoinGecko`);
 
     // Group prices into hourly candles
     const candleMap = new Map<number, number[]>();
@@ -150,6 +159,8 @@ export async function fetchOHLCData(
     prices.forEach((price: any[]) => {
       const timestamp = price[0];
       const priceValue = price[1];
+      
+      // Round to nearest hour
       const hourTimestamp = Math.floor(timestamp / 3600000) * 3600000;
 
       if (!candleMap.has(hourTimestamp)) {
@@ -161,23 +172,30 @@ export async function fetchOHLCData(
     // Convert to candles
     const candles: CandleData[] = Array.from(candleMap.entries())
       .sort((a, b) => a[0] - b[0])
-      .map(([timestamp, prices]) => {
-        const open = prices[0];
-        const close = prices[prices.length - 1];
-        const high = Math.max(...prices);
-        const low = Math.min(...prices);
+      .map(([timestamp, priceList]) => {
+        const open = priceList[0];
+        const close = priceList[priceList.length - 1];
+        const high = Math.max(...priceList);
+        const low = Math.min(...priceList);
 
         return {
           timestamp,
-          open,
-          high,
-          low,
-          close,
+          open: Math.round(open * 100) / 100,
+          high: Math.round(high * 100) / 100,
+          low: Math.round(low * 100) / 100,
+          close: Math.round(close * 100) / 100,
           volume: 0,
         };
       });
 
-    console.log(`Generated ${candles.length} candles`);
+    console.log(`Generated ${candles.length} candles from CoinGecko data`);
+    
+    // If we got too few candles, use mock data
+    if (candles.length < 24) {
+      console.warn(`Only ${candles.length} candles generated, using mock data`);
+      return generateMockCandles(days);
+    }
+
     return candles;
   } catch (error) {
     console.error("Error fetching OHLC data:", error);
