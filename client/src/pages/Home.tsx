@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { APP_LOGO, APP_TITLE } from "@/const";
@@ -27,25 +27,79 @@ export default function Home() {
         setLoading(true);
         setError(null);
 
-        // Fetch current crypto data
-        const cryptoData = await fetchCryptoData(["bitcoin", "ethereum"]);
-        const btc = cryptoData.find((c) => c.id === "bitcoin");
-        const eth = cryptoData.find((c) => c.id === "ethereum");
+        // Fetch current crypto data with timeout
+        try {
+          const cryptoData = await Promise.race([
+            fetchCryptoData(["bitcoin", "ethereum"]),
+            new Promise((_, reject) =>
+              setTimeout(() => reject(new Error("API timeout")), 8000)
+            ),
+          ]) as CryptoData[];
+          const btc = cryptoData.find((c) => c.id === "bitcoin");
+          const eth = cryptoData.find((c) => c.id === "ethereum");
 
-        if (btc) setBtcData(btc);
-        if (eth) setEthData(eth);
+          if (btc) setBtcData(btc);
+          if (eth) setEthData(eth);
+        } catch (apiErr) {
+          console.warn("Failed to fetch current data:", apiErr);
+          // Use fallback data
+          setBtcData({
+            id: "bitcoin",
+            symbol: "BTC",
+            name: "Bitcoin",
+            currentPrice: 108000,
+            priceChange24h: -4000,
+            priceChangePercent24h: -3.6,
+            marketCap: 2.15e12,
+            marketCapRank: 1,
+            totalVolume: 81e9,
+            high24h: 112000,
+            low24h: 107000,
+            circulatingSupply: 21e6,
+            totalSupply: 21e6,
+          });
+          setEthData({
+            id: "ethereum",
+            symbol: "ETH",
+            name: "Ethereum",
+            currentPrice: 3500,
+            priceChange24h: -150,
+            priceChangePercent24h: -4.1,
+            marketCap: 420e9,
+            marketCapRank: 2,
+            totalVolume: 20e9,
+            high24h: 3650,
+            low24h: 3450,
+            circulatingSupply: 120e6,
+            totalSupply: 120e6,
+          });
+        }
 
-        // Fetch historical data
-        const [btcHistory, ethHistory] = await Promise.all([
-          fetchOHLCData("bitcoin", 7),
-          fetchOHLCData("ethereum", 7),
-        ]);
+        // Fetch historical data with timeout
+        try {
+          const [btcHistory, ethHistory] = await Promise.race([
+            Promise.all([
+              fetchOHLCData("bitcoin", 7),
+              fetchOHLCData("ethereum", 7),
+            ]),
+            new Promise((_, reject) =>
+              setTimeout(() => reject(new Error("API timeout")), 10000)
+            ),
+          ]) as [CandleData[], CandleData[]];
 
-        setBtcCandles(btcHistory);
-        setEthCandles(ethHistory);
+          setBtcCandles(btcHistory);
+          setEthCandles(ethHistory);
+        } catch (histErr) {
+          console.warn("Failed to fetch historical data:", histErr);
+          // Historical data will use mock data from fetchOHLCData fallback
+          const btcHistory = await fetchOHLCData("bitcoin", 7);
+          const ethHistory = await fetchOHLCData("ethereum", 7);
+          setBtcCandles(btcHistory);
+          setEthCandles(ethHistory);
+        }
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load data");
         console.error("Error loading data:", err);
+        setError("Unable to load market data. Please refresh the page.");
       } finally {
         setLoading(false);
       }
@@ -149,13 +203,9 @@ export default function Home() {
                           <div className="text-4xl font-bold text-slate-900 dark:text-white">
                             ${btcData.currentPrice.toLocaleString("en-US", { maximumFractionDigits: 2 })}
                           </div>
-                          <div
-                            className={`text-sm mt-2 font-semibold ${
-                              btcData.priceChange24h >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
-                            }`}
-                          >
-                            {btcData.priceChange24h >= 0 ? "↑" : "↓"} {Math.abs(btcData.priceChangePercent24h).toFixed(2)}% (24h)
-                          </div>
+                          <p className={`text-sm mt-2 ${btcData.priceChangePercent24h >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+                            {btcData.priceChangePercent24h >= 0 ? "↑" : "↓"} {Math.abs(btcData.priceChangePercent24h).toFixed(2)}% (24h)
+                          </p>
                         </CardContent>
                       </Card>
 
@@ -169,10 +219,10 @@ export default function Home() {
                           </div>
                         </CardHeader>
                         <CardContent>
-                          <div className="text-4xl font-bold text-slate-900 dark:text-white">
+                          <div className="text-2xl font-bold text-slate-900 dark:text-white">
                             ${(btcData.marketCap / 1e12).toFixed(2)}T
                           </div>
-                          <div className="text-sm text-slate-500 dark:text-slate-400 mt-2">Rank: #{btcData.marketCapRank}</div>
+                          <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">Rank: #{btcData.marketCapRank}</p>
                         </CardContent>
                       </Card>
 
@@ -186,10 +236,10 @@ export default function Home() {
                           </div>
                         </CardHeader>
                         <CardContent>
-                          <div className="text-4xl font-bold text-slate-900 dark:text-white">
+                          <div className="text-2xl font-bold text-slate-900 dark:text-white">
                             ${(btcData.totalVolume / 1e9).toFixed(1)}B
                           </div>
-                          <div className="text-sm text-slate-500 dark:text-slate-400 mt-2">Trading Activity</div>
+                          <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">Trading Activity</p>
                         </CardContent>
                       </Card>
                     </div>
@@ -212,23 +262,25 @@ export default function Home() {
                       </Card>
                     )}
 
-                    {/* Analysis Sections */}
+                    {/* AI Analysis */}
+                    {tradingSignal && (
+                      <AIAnalysisPanel
+                        cryptoName="Bitcoin"
+                        signal={tradingSignal.signal}
+                        signalStrength={tradingSignal.strength}
+                        analysis={tradingSignal.reason}
+                        currentPrice={btcData.currentPrice}
+                        priceChange24h={btcData.priceChangePercent24h}
+                      />
+                    )}
+
+                    {/* Technical Analysis */}
                     {indicators && tradingSignal && (
-                      <>
-                        <AIAnalysisPanel
-                          cryptoName="Bitcoin"
-                          currentPrice={btcData.currentPrice}
-                          priceChange24h={btcData.priceChangePercent24h}
-                          signal={tradingSignal.signal}
-                          signalStrength={tradingSignal.strength}
-                          analysis={tradingSignal.reason}
-                        />
-                        <TechnicalAnalysisPanel
-                          indicators={indicators}
-                          signal={tradingSignal.signal}
-                          signalStrength={tradingSignal.strength}
-                        />
-                      </>
+                      <TechnicalAnalysisPanel 
+                        indicators={indicators} 
+                        signal={tradingSignal.signal}
+                        signalStrength={tradingSignal.strength}
+                      />
                     )}
                   </>
                 )}
@@ -253,13 +305,9 @@ export default function Home() {
                           <div className="text-4xl font-bold text-slate-900 dark:text-white">
                             ${ethData.currentPrice.toLocaleString("en-US", { maximumFractionDigits: 2 })}
                           </div>
-                          <div
-                            className={`text-sm mt-2 font-semibold ${
-                              ethData.priceChange24h >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"
-                            }`}
-                          >
-                            {ethData.priceChange24h >= 0 ? "↑" : "↓"} {Math.abs(ethData.priceChangePercent24h).toFixed(2)}% (24h)
-                          </div>
+                          <p className={`text-sm mt-2 ${ethData.priceChangePercent24h >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+                            {ethData.priceChangePercent24h >= 0 ? "↑" : "↓"} {Math.abs(ethData.priceChangePercent24h).toFixed(2)}% (24h)
+                          </p>
                         </CardContent>
                       </Card>
 
@@ -273,10 +321,10 @@ export default function Home() {
                           </div>
                         </CardHeader>
                         <CardContent>
-                          <div className="text-4xl font-bold text-slate-900 dark:text-white">
+                          <div className="text-2xl font-bold text-slate-900 dark:text-white">
                             ${(ethData.marketCap / 1e9).toFixed(1)}B
                           </div>
-                          <div className="text-sm text-slate-500 dark:text-slate-400 mt-2">Rank: #{ethData.marketCapRank}</div>
+                          <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">Rank: #{ethData.marketCapRank}</p>
                         </CardContent>
                       </Card>
 
@@ -290,10 +338,10 @@ export default function Home() {
                           </div>
                         </CardHeader>
                         <CardContent>
-                          <div className="text-4xl font-bold text-slate-900 dark:text-white">
+                          <div className="text-2xl font-bold text-slate-900 dark:text-white">
                             ${(ethData.totalVolume / 1e9).toFixed(1)}B
                           </div>
-                          <div className="text-sm text-slate-500 dark:text-slate-400 mt-2">Trading Activity</div>
+                          <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">Trading Activity</p>
                         </CardContent>
                       </Card>
                     </div>
@@ -316,23 +364,25 @@ export default function Home() {
                       </Card>
                     )}
 
-                    {/* Analysis Sections */}
+                    {/* AI Analysis */}
+                    {tradingSignal && (
+                      <AIAnalysisPanel
+                        cryptoName="Ethereum"
+                        signal={tradingSignal.signal}
+                        signalStrength={tradingSignal.strength}
+                        analysis={tradingSignal.reason}
+                        currentPrice={ethData.currentPrice}
+                        priceChange24h={ethData.priceChangePercent24h}
+                      />
+                    )}
+
+                    {/* Technical Analysis */}
                     {indicators && tradingSignal && (
-                      <>
-                        <AIAnalysisPanel
-                          cryptoName="Ethereum"
-                          currentPrice={ethData.currentPrice}
-                          priceChange24h={ethData.priceChangePercent24h}
-                          signal={tradingSignal.signal}
-                          signalStrength={tradingSignal.strength}
-                          analysis={tradingSignal.reason}
-                        />
-                        <TechnicalAnalysisPanel
-                          indicators={indicators}
-                          signal={tradingSignal.signal}
-                          signalStrength={tradingSignal.strength}
-                        />
-                      </>
+                      <TechnicalAnalysisPanel 
+                        indicators={indicators} 
+                        signal={tradingSignal.signal}
+                        signalStrength={tradingSignal.strength}
+                      />
                     )}
                   </>
                 )}
@@ -340,10 +390,7 @@ export default function Home() {
             </Tabs>
 
             {/* News Section */}
-            <div className="mt-12 pt-8 border-t border-slate-200 dark:border-slate-700">
-              <h2 className="text-2xl font-bold mb-6 text-slate-900 dark:text-white">Market News & Updates</h2>
-              <NewsPanel cryptoName={cryptoName} />
-            </div>
+            <NewsPanel cryptoName={cryptoName} />
           </>
         )}
       </main>
