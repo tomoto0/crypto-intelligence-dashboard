@@ -31,6 +31,29 @@ export interface CryptoData {
 }
 
 /**
+ * Helper function to fetch with timeout
+ */
+async function fetchWithTimeout(url: string, timeout: number = 10000): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+      },
+    });
+    clearTimeout(timeoutId);
+    return response;
+  } catch (error) {
+    clearTimeout(timeoutId);
+    throw error;
+  }
+}
+
+/**
  * Fetch current cryptocurrency data
  */
 export async function fetchCryptoData(
@@ -46,12 +69,19 @@ export async function fetchCryptoData(
       locale: "en",
     });
 
-    const response = await fetch(
-      `${COINGECKO_API_BASE}/coins/markets?${params}`
-    );
-    if (!response.ok) throw new Error("Failed to fetch crypto data");
+    const url = `${COINGECKO_API_BASE}/coins/markets?${params}`;
+    console.log("Fetching crypto data from:", url);
+
+    const response = await fetchWithTimeout(url, 10000);
+    
+    if (!response.ok) {
+      console.error(`API Error: ${response.status} ${response.statusText}`);
+      throw new Error(`Failed to fetch crypto data: ${response.statusText}`);
+    }
 
     const data = await response.json();
+    console.log("Received crypto data:", data.length, "items");
+
     return data.map((item: any) => ({
       id: item.id,
       symbol: item.symbol.toUpperCase(),
@@ -100,7 +130,7 @@ function generateMockCandles(days: number, basePrice: number = 108000): CandleDa
       high: Math.round(high * 100) / 100,
       low: Math.round(low * 100) / 100,
       close: Math.round(close * 100) / 100,
-      volume: Math.random() * 1e9,
+      volume: Math.random() * 1000000000,
     });
 
     currentPrice = close;
@@ -121,26 +151,18 @@ export async function fetchOHLCData(
     const params = new URLSearchParams({
       vs_currency: "usd",
       days: days.toString(),
+      interval: "hourly",
     });
 
     const url = `${COINGECKO_API_BASE}/coins/${cryptoId}/market_chart?${params}`;
     console.log("Fetching OHLC data from:", url);
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000);
-
-    const response = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        "Accept": "application/json",
-      },
-    });
-    clearTimeout(timeoutId);
+    const response = await fetchWithTimeout(url, 15000);
 
     if (!response.ok) {
       console.error(`API Error: ${response.status} ${response.statusText}`);
       console.log("Using mock data as fallback");
-      return generateMockCandles(days);
+      return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
     }
 
     const data = await response.json();
@@ -148,7 +170,7 @@ export async function fetchOHLCData(
 
     if (!prices || prices.length === 0) {
       console.warn("No price data received from API, using mock data");
-      return generateMockCandles(days);
+      return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
     }
 
     console.log(`Received ${prices.length} price points from CoinGecko`);
@@ -193,14 +215,14 @@ export async function fetchOHLCData(
     // If we got too few candles, use mock data
     if (candles.length < 24) {
       console.warn(`Only ${candles.length} candles generated, using mock data`);
-      return generateMockCandles(days);
+      return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
     }
 
     return candles;
   } catch (error) {
     console.error("Error fetching OHLC data:", error);
     console.log("Returning mock data as fallback");
-    return generateMockCandles(days);
+    return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
   }
 }
 
@@ -209,8 +231,14 @@ export async function fetchOHLCData(
  */
 export async function fetchGlobalData(): Promise<any> {
   try {
-    const response = await fetch(`${COINGECKO_API_BASE}/global`);
-    if (!response.ok) throw new Error("Failed to fetch global data");
+    const url = `${COINGECKO_API_BASE}/global`;
+    console.log("Fetching global data from:", url);
+
+    const response = await fetchWithTimeout(url, 10000);
+    
+    if (!response.ok) {
+      throw new Error("Failed to fetch global data");
+    }
 
     const data = await response.json();
     return data.data;
