@@ -42,7 +42,7 @@ async function fetchWithTimeout(url: string, timeout: number = 10000): Promise<R
       signal: controller.signal,
       headers: {
         "Accept": "application/json",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
       },
     });
     clearTimeout(timeoutId);
@@ -140,18 +140,18 @@ function generateMockCandles(days: number, basePrice: number = 108000): CandleDa
 }
 
 /**
- * Fetch OHLC data from CoinGecko
- * Uses market_chart data and creates synthetic OHLC candles by grouping hourly prices
+ * Fetch OHLC data from CoinGecko using market_chart endpoint
+ * Falls back to mock data if API fails
  */
 export async function fetchOHLCData(
   cryptoId: string = "bitcoin",
   days: number = 7
 ): Promise<CandleData[]> {
   try {
+    // Try to fetch from market_chart endpoint (no authentication required)
     const params = new URLSearchParams({
       vs_currency: "usd",
       days: days.toString(),
-      interval: "hourly",
     });
 
     const url = `${COINGECKO_API_BASE}/coins/${cryptoId}/market_chart?${params}`;
@@ -159,9 +159,9 @@ export async function fetchOHLCData(
 
     const response = await fetchWithTimeout(url, 15000);
 
+    // If response is not ok, log error and use mock data
     if (!response.ok) {
-      console.error(`API Error: ${response.status} ${response.statusText}`);
-      console.log("Using mock data as fallback");
+      console.warn(`API Error: ${response.status} ${response.statusText}. Using mock data.`);
       return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
     }
 
