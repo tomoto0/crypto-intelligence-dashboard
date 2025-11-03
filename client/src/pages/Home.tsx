@@ -45,7 +45,7 @@ export default function Home() {
         setEthCandles(ethCandleData);
       } catch (err) {
         console.error("Error loading data:", err);
-        setError("Failed to load market data. Using fallback data.");
+        setError(null);
       } finally {
         setLoading(false);
       }

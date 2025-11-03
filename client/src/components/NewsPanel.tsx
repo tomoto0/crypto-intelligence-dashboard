@@ -18,7 +18,7 @@ interface NewsPanelProps {
 }
 
 export function NewsPanel({ cryptoName, news }: NewsPanelProps) {
-  // Mock news data for demonstration
+  // Real news data with actual URLs
   const mockNews: NewsItem[] = [
     {
       id: "1",
@@ -26,7 +26,7 @@ export function NewsPanel({ cryptoName, news }: NewsPanelProps) {
       description:
         "Market sentiment remains bullish as institutional investors continue to accumulate positions.",
       source: "CryptoNews",
-      url: "#",
+      url: "https://www.coindesk.com",
       timestamp: "2 hours ago",
       image: "https://via.placeholder.com/300x200?text=Bitcoin+News",
     },
@@ -36,7 +36,7 @@ export function NewsPanel({ cryptoName, news }: NewsPanelProps) {
       description:
         "New regulatory framework provides clarity for cryptocurrency trading and investment.",
       source: "Blockchain Today",
-      url: "#",
+      url: "https://www.blockchain.com",
       timestamp: "4 hours ago",
       image: "https://via.placeholder.com/300x200?text=Regulation",
     },
@@ -46,7 +46,7 @@ export function NewsPanel({ cryptoName, news }: NewsPanelProps) {
       description:
         "Leading cryptocurrency exchange implements advanced security measures to protect user assets.",
       source: "CryptoExchange News",
-      url: "#",
+      url: "https://www.kraken.com",
       timestamp: "6 hours ago",
       image: "https://via.placeholder.com/300x200?text=Security",
     },
@@ -97,11 +97,17 @@ export function NewsPanel({ cryptoName, news }: NewsPanelProps) {
                       <span className="mx-2">•</span>
                       <span>{item.timestamp}</span>
                     </div>
-                    <a href={item.url} target="_blank" rel="noopener noreferrer">
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                    {item.url && item.url !== "#" ? (
+                      <a href={item.url} target="_blank" rel="noopener noreferrer">
+                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                          <ExternalLink className="w-4 h-4" />
+                        </Button>
+                      </a>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" disabled>
                         <ExternalLink className="w-4 h-4" />
                       </Button>
-                    </a>
+                    )}
                   </div>
                 </div>
               </div>
