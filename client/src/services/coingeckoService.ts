@@ -31,7 +31,7 @@ export interface CryptoData {
 }
 
 /**
- * Helper function to fetch with timeout
+ * Helper function to fetch with timeout and error handling
  */
 async function fetchWithTimeout(url: string, timeout: number = 10000): Promise<Response> {
   const controller = new AbortController();
@@ -42,13 +42,16 @@ async function fetchWithTimeout(url: string, timeout: number = 10000): Promise<R
       signal: controller.signal,
       headers: {
         "Accept": "application/json",
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
       },
+      mode: "cors",
+      cache: "no-cache",
     });
     clearTimeout(timeoutId);
     return response;
   } catch (error) {
     clearTimeout(timeoutId);
+    console.error("Fetch error:", error);
     throw error;
   }
 }
@@ -110,39 +113,44 @@ export async function fetchCryptoData(
     const url = `${COINGECKO_API_BASE}/coins/markets?${params}`;
     console.log("Fetching crypto data from:", url);
 
-    const response = await fetchWithTimeout(url, 10000);
-    
-    if (!response.ok) {
-      console.warn(`API Error: ${response.status} ${response.statusText}. Using mock data.`);
+    try {
+      const response = await fetchWithTimeout(url, 10000);
+      
+      if (!response.ok) {
+        console.warn(`API Error: ${response.status} ${response.statusText}. Using mock data.`);
+        return generateMockCryptoData();
+      }
+
+      const data = await response.json();
+      console.log("Received crypto data:", data.length, "items");
+
+      if (!Array.isArray(data) || data.length === 0) {
+        console.warn("No crypto data received from API, using mock data");
+        return generateMockCryptoData();
+      }
+
+      return data.map((item: any) => ({
+        id: item.id,
+        symbol: item.symbol.toUpperCase(),
+        name: item.name,
+        currentPrice: item.current_price || 0,
+        priceChange24h: item.price_change_24h || 0,
+        priceChangePercent24h: item.price_change_percentage_24h || 0,
+        marketCap: item.market_cap || 0,
+        marketCapRank: item.market_cap_rank || 0,
+        totalVolume: item.total_volume || 0,
+        high24h: item.high_24h || 0,
+        low24h: item.low_24h || 0,
+        circulatingSupply: item.circulating_supply || 0,
+        totalSupply: item.total_supply || 0,
+      }));
+    } catch (fetchError) {
+      console.error("Network error fetching crypto data:", fetchError);
+      console.log("Returning mock data as fallback");
       return generateMockCryptoData();
     }
-
-    const data = await response.json();
-    console.log("Received crypto data:", data.length, "items");
-
-    if (!Array.isArray(data) || data.length === 0) {
-      console.warn("No crypto data received from API, using mock data");
-      return generateMockCryptoData();
-    }
-
-    return data.map((item: any) => ({
-      id: item.id,
-      symbol: item.symbol.toUpperCase(),
-      name: item.name,
-      currentPrice: item.current_price || 0,
-      priceChange24h: item.price_change_24h || 0,
-      priceChangePercent24h: item.price_change_percentage_24h || 0,
-      marketCap: item.market_cap || 0,
-      marketCapRank: item.market_cap_rank || 0,
-      totalVolume: item.total_volume || 0,
-      high24h: item.high_24h || 0,
-      low24h: item.low_24h || 0,
-      circulatingSupply: item.circulating_supply || 0,
-      totalSupply: item.total_supply || 0,
-    }));
   } catch (error) {
-    console.error("Error fetching crypto data:", error);
-    console.log("Returning mock data as fallback");
+    console.error("Error in fetchCryptoData:", error);
     return generateMockCryptoData();
   }
 }
@@ -201,71 +209,76 @@ export async function fetchOHLCData(
     const url = `${COINGECKO_API_BASE}/coins/${cryptoId}/market_chart?${params}`;
     console.log("Fetching OHLC data from:", url);
 
-    const response = await fetchWithTimeout(url, 15000);
+    try {
+      const response = await fetchWithTimeout(url, 15000);
 
-    // If response is not ok, log error and use mock data
-    if (!response.ok) {
-      console.warn(`API Error: ${response.status} ${response.statusText}. Using mock data.`);
-      return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
-    }
-
-    const data = await response.json();
-    const prices = data.prices || [];
-
-    if (!prices || prices.length === 0) {
-      console.warn("No price data received from API, using mock data");
-      return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
-    }
-
-    console.log(`Received ${prices.length} price points from CoinGecko`);
-
-    // Group prices into hourly candles
-    const candleMap = new Map<number, number[]>();
-
-    prices.forEach((price: any[]) => {
-      const timestamp = price[0];
-      const priceValue = price[1];
-      
-      // Round to nearest hour
-      const hourTimestamp = Math.floor(timestamp / 3600000) * 3600000;
-
-      if (!candleMap.has(hourTimestamp)) {
-        candleMap.set(hourTimestamp, []);
+      // If response is not ok, log error and use mock data
+      if (!response.ok) {
+        console.warn(`API Error: ${response.status} ${response.statusText}. Using mock data.`);
+        return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
       }
-      candleMap.get(hourTimestamp)!.push(priceValue);
-    });
 
-    // Convert to candles
-    const candles: CandleData[] = Array.from(candleMap.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([timestamp, priceList]) => {
-        const open = priceList[0];
-        const close = priceList[priceList.length - 1];
-        const high = Math.max(...priceList);
-        const low = Math.min(...priceList);
+      const data = await response.json();
+      const prices = data.prices || [];
 
-        return {
-          timestamp,
-          open: Math.round(open * 100) / 100,
-          high: Math.round(high * 100) / 100,
-          low: Math.round(low * 100) / 100,
-          close: Math.round(close * 100) / 100,
-          volume: 0,
-        };
+      if (!prices || prices.length === 0) {
+        console.warn("No price data received from API, using mock data");
+        return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
+      }
+
+      console.log(`Received ${prices.length} price points from CoinGecko`);
+
+      // Group prices into hourly candles
+      const candleMap = new Map<number, number[]>();
+
+      prices.forEach((price: any[]) => {
+        const timestamp = price[0];
+        const priceValue = price[1];
+        
+        // Round to nearest hour
+        const hourTimestamp = Math.floor(timestamp / 3600000) * 3600000;
+
+        if (!candleMap.has(hourTimestamp)) {
+          candleMap.set(hourTimestamp, []);
+        }
+        candleMap.get(hourTimestamp)!.push(priceValue);
       });
 
-    console.log(`Generated ${candles.length} candles from CoinGecko data`);
-    
-    // If we got too few candles, use mock data
-    if (candles.length < 24) {
-      console.warn(`Only ${candles.length} candles generated, using mock data`);
+      // Convert to candles
+      const candles: CandleData[] = Array.from(candleMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([timestamp, priceList]) => {
+          const open = priceList[0];
+          const close = priceList[priceList.length - 1];
+          const high = Math.max(...priceList);
+          const low = Math.min(...priceList);
+
+          return {
+            timestamp,
+            open: Math.round(open * 100) / 100,
+            high: Math.round(high * 100) / 100,
+            low: Math.round(low * 100) / 100,
+            close: Math.round(close * 100) / 100,
+            volume: 0,
+          };
+        });
+
+      console.log(`Generated ${candles.length} candles from CoinGecko data`);
+      
+      // If we got too few candles, use mock data
+      if (candles.length < 24) {
+        console.warn(`Only ${candles.length} candles generated, using mock data`);
+        return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
+      }
+
+      return candles;
+    } catch (fetchError) {
+      console.error("Network error fetching OHLC data:", fetchError);
+      console.log("Returning mock data as fallback");
       return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
     }
-
-    return candles;
   } catch (error) {
-    console.error("Error fetching OHLC data:", error);
-    console.log("Returning mock data as fallback");
+    console.error("Error in fetchOHLCData:", error);
     return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
   }
 }
@@ -278,16 +291,21 @@ export async function fetchGlobalData(): Promise<any> {
     const url = `${COINGECKO_API_BASE}/global`;
     console.log("Fetching global data from:", url);
 
-    const response = await fetchWithTimeout(url, 10000);
-    
-    if (!response.ok) {
-      throw new Error("Failed to fetch global data");
-    }
+    try {
+      const response = await fetchWithTimeout(url, 10000);
+      
+      if (!response.ok) {
+        throw new Error("Failed to fetch global data");
+      }
 
-    const data = await response.json();
-    return data.data;
+      const data = await response.json();
+      return data.data;
+    } catch (fetchError) {
+      console.error("Network error fetching global data:", fetchError);
+      throw fetchError;
+    }
   } catch (error) {
-    console.error("Error fetching global data:", error);
+    console.error("Error in fetchGlobalData:", error);
     throw error;
   }
 }

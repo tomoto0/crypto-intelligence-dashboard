@@ -71,3 +71,9 @@
 - [x] 「Failed to load market data」エラーの原因特定と修正
 - [x] Latest News のリンク修正（記事へのリンク実装）
 
+
+
+## 新規バグ修正（2025-11-03）
+
+- [x] CoinGecko API 「Failed to fetch」エラーの修正
+
