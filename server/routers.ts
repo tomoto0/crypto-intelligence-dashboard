@@ -28,7 +28,7 @@ function getDefaultCryptoNews(cryptoName: string) {
       source: "CryptoNews",
       url: "https://www.coindesk.com",
       timestamp: "2 hours ago",
-      image: "https://via.placeholder.com/300x200?text=Crypto+Analysis",
+      image: undefined,
     },
     {
       id: "2",
@@ -37,7 +37,7 @@ function getDefaultCryptoNews(cryptoName: string) {
       source: "Blockchain Today",
       url: "https://www.blockchain.com",
       timestamp: "4 hours ago",
-      image: "https://via.placeholder.com/300x200?text=Regulation",
+      image: undefined,
     },
     {
       id: "3",
@@ -46,7 +46,7 @@ function getDefaultCryptoNews(cryptoName: string) {
       source: "CryptoExchange News",
       url: "https://www.kraken.com",
       timestamp: "6 hours ago",
-      image: "https://via.placeholder.com/300x200?text=Security",
+      image: undefined,
     },
   ];
 }
@@ -74,7 +74,6 @@ export const appRouter = router({
       .query(async ({ input }) => {
         try {
           // Try to fetch from CoinGecko news endpoint
-          const query = input.cryptoName.toLowerCase();
           const coinGeckoUrl = `https://api.coingecko.com/api/v3/news?category=general&filter=english`;
           
           const response = await fetch(coinGeckoUrl, {
@@ -94,7 +93,7 @@ export const appRouter = router({
                 source: article.source || "Crypto News",
                 url: article.url || "#",
                 timestamp: getTimeAgo(new Date(article.published_at || new Date())),
-                image: article.image?.thumb || "https://via.placeholder.com/300x200?text=Crypto+News",
+                image: article.image?.thumb || undefined,
               }));
             }
           }

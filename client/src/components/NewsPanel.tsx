@@ -33,7 +33,6 @@ export function NewsPanel({ cryptoName }: NewsPanelProps) {
       source: "CryptoNews",
       url: "https://www.coindesk.com",
       timestamp: "2 hours ago",
-      image: "https://via.placeholder.com/300x200?text=Crypto+Analysis",
     },
     {
       id: "2",
@@ -42,7 +41,6 @@ export function NewsPanel({ cryptoName }: NewsPanelProps) {
       source: "Blockchain Today",
       url: "https://www.blockchain.com",
       timestamp: "4 hours ago",
-      image: "https://via.placeholder.com/300x200?text=Regulation",
     },
     {
       id: "3",
@@ -51,7 +49,6 @@ export function NewsPanel({ cryptoName }: NewsPanelProps) {
       source: "CryptoExchange News",
       url: "https://www.kraken.com",
       timestamp: "6 hours ago",
-      image: "https://via.placeholder.com/300x200?text=Security",
     },
   ];
 
