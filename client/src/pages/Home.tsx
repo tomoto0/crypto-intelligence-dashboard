@@ -8,9 +8,34 @@ import { TechnicalAnalysisPanel } from "@/components/TechnicalAnalysisPanel";
 import { AIAnalysisPanel } from "@/components/AIAnalysisPanel";
 import { NewsPanel } from "@/components/NewsPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { fetchCryptoData, fetchOHLCData, CryptoData, CandleData } from "@/services/coingeckoService";
+import { trpc } from "@/lib/trpc";
 import { calculateAllIndicators, generateTradingSignal } from "@/services/technicalIndicators";
 import { Loader2, AlertCircle, TrendingUp, DollarSign, BarChart3, Bitcoin, Zap } from "lucide-react";
+
+interface CryptoData {
+  id: string;
+  symbol: string;
+  name: string;
+  currentPrice: number;
+  priceChange24h: number;
+  priceChangePercent24h: number;
+  marketCap: number;
+  marketCapRank: number;
+  totalVolume: number;
+  high24h: number;
+  low24h: number;
+  circulatingSupply: number;
+  totalSupply: number;
+}
+
+interface CandleData {
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
 
 export default function Home() {
   const [btcData, setBtcData] = useState<CryptoData | null>(null);
@@ -21,40 +46,49 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [activeCrypto, setActiveCrypto] = useState<"bitcoin" | "ethereum">("bitcoin");
 
+  // Fetch crypto data via tRPC
+  const { data: cryptoDataList, isLoading: isCryptoLoading } = trpc.crypto.getCryptoData.useQuery(
+    { ids: ["bitcoin", "ethereum"] },
+    { refetchInterval: 300000 } // Refetch every 5 minutes
+  );
+
+  // Fetch OHLC data via tRPC
+  const { data: btcCandleData, isLoading: isBtcCandlesLoading } = trpc.crypto.getOHLCData.useQuery(
+    { cryptoId: "bitcoin", days: 7 },
+    { refetchInterval: 300000 }
+  );
+
+  const { data: ethCandleData, isLoading: isEthCandlesLoading } = trpc.crypto.getOHLCData.useQuery(
+    { cryptoId: "ethereum", days: 7 },
+    { refetchInterval: 300000 }
+  );
+
+  // Update state when data arrives
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
+    if (cryptoDataList && Array.isArray(cryptoDataList)) {
+      const btc = cryptoDataList.find((c: any) => c.id === "bitcoin");
+      const eth = cryptoDataList.find((c: any) => c.id === "ethereum");
+      if (btc) setBtcData(btc);
+      if (eth) setEthData(eth);
+    }
+  }, [cryptoDataList]);
 
-        // Fetch current crypto data
-        const cryptoData = await fetchCryptoData(["bitcoin", "ethereum"]);
-        const btc = cryptoData.find((c) => c.id === "bitcoin");
-        const eth = cryptoData.find((c) => c.id === "ethereum");
+  useEffect(() => {
+    if (btcCandleData && Array.isArray(btcCandleData)) {
+      setBtcCandles(btcCandleData);
+    }
+  }, [btcCandleData]);
 
-        if (btc) setBtcData(btc);
-        if (eth) setEthData(eth);
+  useEffect(() => {
+    if (ethCandleData && Array.isArray(ethCandleData)) {
+      setEthCandles(ethCandleData);
+    }
+  }, [ethCandleData]);
 
-        // Fetch OHLC data for both
-        const [btcCandleData, ethCandleData] = await Promise.all([
-          fetchOHLCData("bitcoin", 7),
-          fetchOHLCData("ethereum", 7),
-        ]);
-
-        setBtcCandles(btcCandleData);
-        setEthCandles(ethCandleData);
-      } catch (err) {
-        console.error("Error loading data:", err);
-        setError(null);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadData();
-    const interval = setInterval(loadData, 300000); // Update every 5 minutes
-    return () => clearInterval(interval);
-  }, []);
+  // Update loading state
+  useEffect(() => {
+    setLoading(isCryptoLoading || isBtcCandlesLoading || isEthCandlesLoading);
+  }, [isCryptoLoading, isBtcCandlesLoading, isEthCandlesLoading]);
 
   const currentData = activeCrypto === "bitcoin" ? btcData : ethData;
   const currentCandles = activeCrypto === "bitcoin" ? btcCandles : ethCandles;
@@ -287,4 +321,3 @@ export default function Home() {
     </div>
   );
 }
-
