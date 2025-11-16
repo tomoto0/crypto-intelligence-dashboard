@@ -274,7 +274,8 @@ export const appRouter = router({
       }))
       .query(async ({ input }) => {
         try {
-          const coinGeckoUrl = `https://api.coingecko.com/api/v3/news?category=general&filter=english`;
+          // CoinGecko news API requires page parameter
+          const coinGeckoUrl = `https://api.coingecko.com/api/v3/news?category=general&filter=english&page=1`;
           
           const response = await fetch(coinGeckoUrl, {
             headers: {
@@ -286,15 +287,19 @@ export const appRouter = router({
           if (response.ok) {
             const data = await response.json();
             if (Array.isArray(data) && data.length > 0) {
-              return data.slice(0, 6).map((article: any, index: number) => ({
-                id: `news-${index}`,
-                title: article.title,
-                description: article.description || "",
-                source: article.source || "Crypto News",
-                url: article.url || "#",
-                timestamp: getTimeAgo(new Date(article.published_at || new Date())),
-                image: article.image?.thumb || undefined,
-              }));
+              return data.slice(0, 6).map((article: any, index: number) => {
+                // Convert crawled_at timestamp to Date
+                const timestamp = article.crawled_at ? new Date(article.crawled_at * 1000) : new Date();
+                return {
+                  id: `news-${article.id || index}`,
+                  title: article.title,
+                  description: article.description || "",
+                  source: article.news_site || "Crypto News",
+                  url: article.url || "#",
+                  timestamp: getTimeAgo(timestamp),
+                  image: article.thumb_2x || article.image?.thumb || undefined,
+                };
+              });
             }
           }
 
