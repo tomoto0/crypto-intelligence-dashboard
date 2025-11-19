@@ -6,6 +6,23 @@ import { z } from "zod";
 
 const COINGECKO_API_BASE = "https://api.coingecko.com/api/v3";
 
+// Simple in-memory cache for API responses
+const apiCache = new Map<string, { data: any; timestamp: number }>();
+const CACHE_DURATION_MS = 5 * 60 * 1000; // 5 minutes
+
+function getCachedData(key: string): any | null {
+  const cached = apiCache.get(key);
+  if (cached && Date.now() - cached.timestamp < CACHE_DURATION_MS) {
+    return cached.data;
+  }
+  apiCache.delete(key);
+  return null;
+}
+
+function setCachedData(key: string, data: any): void {
+  apiCache.set(key, { data, timestamp: Date.now() });
+}
+
 // Helper function to get time ago string
 function getTimeAgo(date: Date): string {
   const now = new Date();
@@ -119,6 +136,86 @@ function generateMockCandles(days: number, basePrice: number = 108000) {
   return candles;
 }
 
+// Helper to fetch OHLC from market_chart endpoint
+async function fetchMarketChartOHLC(cryptoId: string, days: number) {
+  try {
+    const cacheKey = `market-chart-${cryptoId}-${days}`;
+    const cached = getCachedData(cacheKey);
+    if (cached) {
+      console.log(`Using cached market_chart data for ${cryptoId}`);
+      return cached;
+    }
+
+    const params = new URLSearchParams({
+      vs_currency: "usd",
+      days: days.toString(),
+    });
+
+    const url = `${COINGECKO_API_BASE}/coins/${cryptoId}/market_chart?${params}`;
+    const response = await fetch(url, {
+      headers: {
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0",
+      },
+    });
+
+    if (!response.ok) {
+      console.warn(`CoinGecko market_chart API error: ${response.status}. Using mock data.`);
+      return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
+    }
+
+    const data = await response.json();
+    const prices = data.prices || [];
+
+    if (!prices || prices.length === 0) {
+      return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
+    }
+
+    // Group prices into hourly candles
+    const candleMap = new Map<number, number[]>();
+
+    prices.forEach((price: any[]) => {
+      const timestamp = price[0];
+      const priceValue = price[1];
+      const hourTimestamp = Math.floor(timestamp / 3600000) * 3600000;
+
+      if (!candleMap.has(hourTimestamp)) {
+        candleMap.set(hourTimestamp, []);
+      }
+      candleMap.get(hourTimestamp)!.push(priceValue);
+    });
+
+    // Convert to candles
+    const candles = Array.from(candleMap.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([timestamp, priceList]) => {
+        const open = priceList[0];
+        const close = priceList[priceList.length - 1];
+        const high = Math.max(...priceList);
+        const low = Math.min(...priceList);
+
+        return {
+          timestamp,
+          open: Math.round(open * 100) / 100,
+          high: Math.round(high * 100) / 100,
+          low: Math.round(low * 100) / 100,
+          close: Math.round(close * 100) / 100,
+          volume: 0,
+        };
+      });
+
+    if (candles.length < 24) {
+      return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
+    }
+
+    setCachedData(cacheKey, candles);
+    return candles;
+  } catch (error) {
+    console.error("Error fetching market_chart OHLC data:", error);
+    return generateMockCandles(days, cryptoId === "ethereum" ? 3500 : 108000);
+  }
+}
+
 export const appRouter = router({
   system: systemRouter,
 
@@ -141,6 +238,13 @@ export const appRouter = router({
       }))
       .query(async ({ input }) => {
         try {
+          const cacheKey = `crypto-data-${input.ids.join(",")}`;
+          const cached = getCachedData(cacheKey);
+          if (cached) {
+            console.log("Using cached crypto data");
+            return cached;
+          }
+
           const params = new URLSearchParams({
             ids: input.ids.join(","),
             vs_currency: "usd",
@@ -168,7 +272,7 @@ export const appRouter = router({
             return generateMockCryptoData();
           }
 
-          return data.map((item: any) => ({
+          const result = data.map((item: any) => ({
             id: item.id,
             symbol: item.symbol.toUpperCase(),
             name: item.name,
@@ -183,6 +287,9 @@ export const appRouter = router({
             circulatingSupply: item.circulating_supply || 0,
             totalSupply: item.total_supply || 0,
           }));
+          
+          setCachedData(cacheKey, result);
+          return result;
         } catch (error) {
           console.error("Error fetching crypto data:", error);
           return generateMockCryptoData();
@@ -196,12 +303,20 @@ export const appRouter = router({
       }))
       .query(async ({ input }) => {
         try {
+          const cacheKey = `ohlc-${input.cryptoId}-${input.days}`;
+          const cached = getCachedData(cacheKey);
+          if (cached) {
+            console.log(`Using cached OHLC data for ${input.cryptoId}`);
+            return cached;
+          }
+
+          // Use CoinGecko OHLC endpoint for actual candle data
           const params = new URLSearchParams({
             vs_currency: "usd",
             days: input.days.toString(),
           });
 
-          const url = `${COINGECKO_API_BASE}/coins/${input.cryptoId}/market_chart?${params}`;
+          const url = `${COINGECKO_API_BASE}/coins/${input.cryptoId}/ohlc?${params}`;
           const response = await fetch(url, {
             headers: {
               "Accept": "application/json",
@@ -210,58 +325,32 @@ export const appRouter = router({
           });
 
           if (!response.ok) {
-            console.warn(`CoinGecko API error: ${response.status}. Using mock data.`);
-            return generateMockCandles(input.days, input.cryptoId === "ethereum" ? 3500 : 108000);
+            console.warn(`CoinGecko OHLC API error: ${response.status}. Retrying with market_chart...`);
+            // Fallback to market_chart endpoint
+            return await fetchMarketChartOHLC(input.cryptoId, input.days);
           }
 
           const data = await response.json();
-          const prices = data.prices || [];
-
-          if (!prices || prices.length === 0) {
-            return generateMockCandles(input.days, input.cryptoId === "ethereum" ? 3500 : 108000);
+          
+          if (!Array.isArray(data) || data.length === 0) {
+            return await fetchMarketChartOHLC(input.cryptoId, input.days);
           }
 
-          // Group prices into hourly candles
-          const candleMap = new Map<number, number[]>();
-
-          prices.forEach((price: any[]) => {
-            const timestamp = price[0];
-            const priceValue = price[1];
-            const hourTimestamp = Math.floor(timestamp / 3600000) * 3600000;
-
-            if (!candleMap.has(hourTimestamp)) {
-              candleMap.set(hourTimestamp, []);
-            }
-            candleMap.get(hourTimestamp)!.push(priceValue);
-          });
-
-          // Convert to candles
-          const candles = Array.from(candleMap.entries())
-            .sort((a, b) => a[0] - b[0])
-            .map(([timestamp, priceList]) => {
-              const open = priceList[0];
-              const close = priceList[priceList.length - 1];
-              const high = Math.max(...priceList);
-              const low = Math.min(...priceList);
-
-              return {
-                timestamp,
-                open: Math.round(open * 100) / 100,
-                high: Math.round(high * 100) / 100,
-                low: Math.round(low * 100) / 100,
-                close: Math.round(close * 100) / 100,
-                volume: 0,
-              };
-            });
-
-          if (candles.length < 24) {
-            return generateMockCandles(input.days, input.cryptoId === "ethereum" ? 3500 : 108000);
-          }
-
-          return candles;
+          // OHLC endpoint returns: [timestamp, open, high, low, close]
+          const result = data.map((candle: any[]) => ({
+            timestamp: candle[0],
+            open: Math.round(candle[1] * 100) / 100,
+            high: Math.round(candle[2] * 100) / 100,
+            low: Math.round(candle[3] * 100) / 100,
+            close: Math.round(candle[4] * 100) / 100,
+            volume: 0,
+          }));
+          
+          setCachedData(cacheKey, result);
+          return result;
         } catch (error) {
           console.error("Error fetching OHLC data:", error);
-          return generateMockCandles(input.days, input.cryptoId === "ethereum" ? 3500 : 108000);
+          return await fetchMarketChartOHLC(input.cryptoId, input.days);
         }
       }),
   }),
