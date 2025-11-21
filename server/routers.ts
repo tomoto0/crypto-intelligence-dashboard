@@ -153,15 +153,18 @@ async function fetchCoinGeckoNews() {
       return null;
     }
 
-    const data = await response.json();
+    const responseData = await response.json();
     
-    if (!Array.isArray(data) || data.length === 0) {
+    // CoinGecko API returns { data: [...] } structure
+    const newsArray = responseData.data || responseData;
+    
+    if (!Array.isArray(newsArray) || newsArray.length === 0) {
       console.warn("CoinGecko news API returned empty data");
       return null;
     }
 
     // Filter and map news articles
-    return data.slice(0, 6).map((article: any, index: number) => {
+    return newsArray.slice(0, 6).map((article: any, index: number) => {
       let timestamp = new Date();
       if (article.crawled_at) {
         timestamp = new Date(article.crawled_at * 1000);
