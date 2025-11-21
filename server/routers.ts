@@ -136,6 +136,57 @@ function generateMockCandles(days: number, basePrice: number = 108000) {
   return candles;
 }
 
+// Helper to fetch news from CoinGecko
+async function fetchCoinGeckoNews() {
+  try {
+    const url = `https://api.coingecko.com/api/v3/news?category=general&filter=english&page=1`;
+    
+    const response = await fetch(url, {
+      headers: {
+        "Accept": "application/json",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+      },
+    });
+
+    if (!response.ok) {
+      console.warn(`CoinGecko news API error: ${response.status}`);
+      return null;
+    }
+
+    const data = await response.json();
+    
+    if (!Array.isArray(data) || data.length === 0) {
+      console.warn("CoinGecko news API returned empty data");
+      return null;
+    }
+
+    // Filter and map news articles
+    return data.slice(0, 6).map((article: any, index: number) => {
+      let timestamp = new Date();
+      if (article.crawled_at) {
+        timestamp = new Date(article.crawled_at * 1000);
+      } else if (article.published_at) {
+        timestamp = new Date(article.published_at);
+      } else if (article.updated_at) {
+        timestamp = new Date(article.updated_at);
+      }
+
+      return {
+        id: `news-${article.id || index}`,
+        title: article.title || "Untitled",
+        description: article.description || article.summary || "",
+        source: article.news_site || article.source || "Crypto News",
+        url: article.url || "#",
+        timestamp: getTimeAgo(timestamp),
+        image: article.thumb_2x || article.image?.thumb || article.image_url || undefined,
+      };
+    });
+  } catch (error) {
+    console.error("Error fetching CoinGecko news:", error);
+    return null;
+  }
+}
+
 // Helper to fetch OHLC from market_chart endpoint
 async function fetchMarketChartOHLC(cryptoId: string, days: number) {
   try {
@@ -363,36 +414,23 @@ export const appRouter = router({
       }))
       .query(async ({ input }) => {
         try {
-          // CoinGecko news API requires page parameter
-          const coinGeckoUrl = `https://api.coingecko.com/api/v3/news?category=general&filter=english&page=1`;
-          
-          const response = await fetch(coinGeckoUrl, {
-            headers: {
-              "Accept": "application/json",
-              "User-Agent": "Mozilla/5.0",
-            },
-          });
-
-          if (response.ok) {
-            const data = await response.json();
-            if (Array.isArray(data) && data.length > 0) {
-              return data.slice(0, 6).map((article: any, index: number) => {
-                // Convert crawled_at timestamp to Date
-                const timestamp = article.crawled_at ? new Date(article.crawled_at * 1000) : new Date();
-                return {
-                  id: `news-${article.id || index}`,
-                  title: article.title,
-                  description: article.description || "",
-                  source: article.news_site || "Crypto News",
-                  url: article.url || "#",
-                  timestamp: getTimeAgo(timestamp),
-                  image: article.thumb_2x || article.image?.thumb || undefined,
-                };
-              });
-            }
+          const cacheKey = `news-${input.cryptoName}`;
+          const cached = getCachedData(cacheKey);
+          if (cached) {
+            console.log(`Using cached news data for ${input.cryptoName}`);
+            return cached;
           }
 
-          return getDefaultCryptoNews(input.cryptoName);
+          // Try CoinGecko news API
+          let newsArticles = await fetchCoinGeckoNews();
+          
+          if (!newsArticles || newsArticles.length === 0) {
+            console.warn("CoinGecko news API failed, using default news");
+            newsArticles = getDefaultCryptoNews(input.cryptoName);
+          }
+
+          setCachedData(cacheKey, newsArticles);
+          return newsArticles;
         } catch (error) {
           console.error("Error fetching news:", error);
           return getDefaultCryptoNews(input.cryptoName);

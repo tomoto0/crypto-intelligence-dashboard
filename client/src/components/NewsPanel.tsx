@@ -73,7 +73,7 @@ export function NewsPanel({ cryptoName }: NewsPanelProps) {
           </div>
         ) : (
           <div className="space-y-4">
-            {displayNews.map((item) => (
+            {displayNews.map((item: any) => (
               <div
                 key={item.id}
                 className="border border-border rounded-lg overflow-hidden hover:shadow-md transition-shadow"
