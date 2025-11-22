@@ -45,6 +45,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeCrypto, setActiveCrypto] = useState<"bitcoin" | "ethereum">("bitcoin");
+  const [chartPeriod, setChartPeriod] = useState<1 | 7 | 30>(7);
 
   // Fetch crypto data via tRPC
   const { data: cryptoDataList, isLoading: isCryptoLoading } = trpc.crypto.getCryptoData.useQuery(
@@ -54,12 +55,12 @@ export default function Home() {
 
   // Fetch OHLC data via tRPC
   const { data: btcCandleData, isLoading: isBtcCandlesLoading } = trpc.crypto.getOHLCData.useQuery(
-    { cryptoId: "bitcoin", days: 7 },
+    { cryptoId: "bitcoin", days: chartPeriod },
     { refetchInterval: 300000 }
   );
 
   const { data: ethCandleData, isLoading: isEthCandlesLoading } = trpc.crypto.getOHLCData.useQuery(
-    { cryptoId: "ethereum", days: 7 },
+    { cryptoId: "ethereum", days: chartPeriod },
     { refetchInterval: 300000 }
   );
 
@@ -241,11 +242,43 @@ export default function Home() {
               </TabsList>
 
               <TabsContent value="bitcoin" className="space-y-6">
+                {/* Chart Period Selector */}
+                <div className="flex gap-2 justify-start">
+                  <Button
+                    variant={chartPeriod === 1 ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setChartPeriod(1)}
+                    className="px-4"
+                  >
+                    1D
+                  </Button>
+                  <Button
+                    variant={chartPeriod === 7 ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setChartPeriod(7)}
+                    className="px-4"
+                  >
+                    1W
+                  </Button>
+                  <Button
+                    variant={chartPeriod === 30 ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setChartPeriod(30)}
+                    className="px-4"
+                  >
+                    1M
+                  </Button>
+                </div>
+
                 {/* Chart */}
                 <Card>
                   <CardHeader>
-                    <CardTitle>7-Day Price Chart (1h intervals)</CardTitle>
-                    <CardDescription>Bitcoin price movement with moving averages</CardDescription>
+                    <CardTitle>
+                      {chartPeriod === 1 ? "1-Day" : chartPeriod === 7 ? "7-Day" : "30-Day"} Price Chart
+                    </CardTitle>
+                    <CardDescription>
+                      {activeCrypto === "bitcoin" ? "Bitcoin" : "Ethereum"} price movement with moving averages
+                    </CardDescription>
                   </CardHeader>
                   <CardContent>
                     {btcCandles.length > 0 ? (
@@ -277,11 +310,43 @@ export default function Home() {
               </TabsContent>
 
               <TabsContent value="ethereum" className="space-y-6">
+                {/* Chart Period Selector */}
+                <div className="flex gap-2 justify-start">
+                  <Button
+                    variant={chartPeriod === 1 ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setChartPeriod(1)}
+                    className="px-4"
+                  >
+                    1D
+                  </Button>
+                  <Button
+                    variant={chartPeriod === 7 ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setChartPeriod(7)}
+                    className="px-4"
+                  >
+                    1W
+                  </Button>
+                  <Button
+                    variant={chartPeriod === 30 ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => setChartPeriod(30)}
+                    className="px-4"
+                  >
+                    1M
+                  </Button>
+                </div>
+
                 {/* Chart */}
                 <Card>
                   <CardHeader>
-                    <CardTitle>7-Day Price Chart (1h intervals)</CardTitle>
-                    <CardDescription>Ethereum price movement with moving averages</CardDescription>
+                    <CardTitle>
+                      {chartPeriod === 1 ? "1-Day" : chartPeriod === 7 ? "7-Day" : "30-Day"} Price Chart
+                    </CardTitle>
+                    <CardDescription>
+                      {activeCrypto === "bitcoin" ? "Bitcoin" : "Ethereum"} price movement with moving averages
+                    </CardDescription>
                   </CardHeader>
                   <CardContent>
                     {ethCandles.length > 0 ? (
