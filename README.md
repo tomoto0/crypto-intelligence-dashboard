@@ -142,11 +142,11 @@ The application follows a **type-safe full-stack architecture** with clear separ
                           │
          ┌────────────────┼────────────────┐
          │                │                │
-    ┌────▼─────┐  ┌──────▼──────┐  ┌─────▼────┐
+    ┌────▼─────┐  ┌───────▼─────┐  ┌───────▼──┐
     │ Crypto   │  │ Technical   │  │ News     │
     │ Data     │  │ Indicators  │  │ Feed     │
     │ Router   │  │ Router      │  │ Router   │
-    └────┬─────┘  └──────┬──────┘  └─────┬────┘
+    └────┬─────┘  └───────┬─────┘  └───────┬──┘
          │                │                │
 ┌────────┴────────────────┴────────────────┴───────────┐
 │              Backend (Express + tRPC)                │
