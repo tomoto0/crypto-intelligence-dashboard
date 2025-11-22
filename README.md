@@ -130,15 +130,15 @@ The application follows a **type-safe full-stack architecture** with clear separ
 │  ┌──────────────────────────────────────────────────────┐   │
 │  │  Pages (Home.tsx)                                    │   │
 │  │  ├─ Price Cards                                      │   │
-│  │  ├─ CandleChart (Recharts)                          │   │
-│  │  ├─ TechnicalAnalysisPanel                          │   │
-│  │  ├─ AIAnalysisPanel                                 │   │
+│  │  ├─ CandleChart (Recharts)                          　　│   │
+│  │  ├─ TechnicalAnalysisPanel                          　　│   │
+│  │  ├─ AIAnalysisPanel                                 　　│   │
 │  │  └─ NewsPanel                                        │   │
 │  └──────────────────────────────────────────────────────┘   │
-│                         │                                    │
+│                         │                                   │
 │                    tRPC Client                              │
-│                         │                                    │
-└─────────────────────────┼────────────────────────────────────┘
+│                         │                                   │
+└─────────────────────────┼───────────────────────────────────┘
                           │
          ┌────────────────┼────────────────┐
          │                │                │
@@ -151,18 +151,18 @@ The application follows a **type-safe full-stack architecture** with clear separ
 ┌────────┴────────────────┴────────────────┴───────────┐
 │              Backend (Express + tRPC)                │
 │  ┌────────────────────────────────────────────────┐  │
-│  │  tRPC Procedures (server/routers.ts)          │  │
-│  │  ├─ crypto.getCryptoData()                    │  │
-│  │  ├─ crypto.getOHLCData()                      │  │
-│  │  ├─ news.getLatestNews()                      │  │
-│  │  └─ auth.* (authentication)                  │  │
+│  │  tRPC Procedures (server/routers.ts)        　　  │  │
+│  │  ├─ crypto.getCryptoData()                    　　│  │
+│  │  ├─ crypto.getOHLCData()                    　　  │  │
+│  │  ├─ news.getLatestNews()                     　　 │  │
+│  │  └─ auth.* (authentication)                 　　　　 │  │
 │  └────────────────────────────────────────────────┘  │
-│                         │                             │
+│                         │                            │
 │  ┌────────────────────────────────────────────────┐  │
 │  │  External API Integration                      │  │
-│  │  ├─ CoinGecko API (crypto data, news)         │  │
-│  │  ├─ Manus LLM (AI analysis)                   │  │
-│  │  └─ 5-minute caching layer                    │  │
+│  │  ├─ CoinGecko API (crypto data, news)       　　  │  │
+│  │  ├─ Manus LLM (AI analysis)                  　　 │  │
+│  │  └─ 5-minute caching layer                  　　  │  │
 │  └────────────────────────────────────────────────┘  │
 └──────────────────────────────────────────────────────┘
 ```
